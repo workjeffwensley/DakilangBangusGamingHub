@@ -1,0 +1,174 @@
+import { NextResponse } from "next/server";
+import { calculateQuote, isRankKey, RANK_BY_KEY, type RankKey } from "@/lib/pricing";
+import { createOrder, updateOrder } from "@/lib/orders";
+import {
+  baseUrl,
+  createCheckoutSession,
+  createQrPhIntent,
+  isDemoMode,
+} from "@/lib/paymongo";
+
+/**
+ * The hub's own GCash / QR Ph code. GCASHQRCODE-CROP.jpg is a square crop
+ * of GCASHQRCODE.jpg around the QR itself (account details already masked
+ * in the source), so it scans cleanly at any size.
+ * Used whenever PayMongo is not configured, and as a fallback if a live
+ * intent comes back without an image.
+ */
+const GCASH_QR_IMAGE = "/images/GCASHQRCODE-CROP.jpg";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type Body = {
+  currentRank?: unknown;
+  currentStars?: unknown;
+  desiredRank?: unknown;
+  targetStars?: unknown;
+  heroSpam?: unknown;
+  heroName?: unknown;
+  method?: unknown;
+  identity?: unknown;
+  tiktokUsername?: unknown;
+  tiktokPhotoUrl?: unknown;
+};
+
+function cleanHandle(value: unknown): string {
+  if (typeof value !== "string") return "";
+  return value.trim().replace(/^@/, "").slice(0, 40);
+}
+
+export async function POST(request: Request) {
+  let body: Body;
+  try {
+    body = (await request.json()) as Body;
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+  }
+
+  if (!isRankKey(body.currentRank) || !isRankKey(body.desiredRank)) {
+    return NextResponse.json({ error: "Invalid rank selection." }, { status: 400 });
+  }
+
+  const method = body.method === "qrph" ? "qrph" : "gcash";
+  const identity = body.identity === "show" ? "show" : "hide";
+  const heroName = typeof body.heroName === "string" ? body.heroName.trim() : "";
+
+  if (body.heroSpam && !heroName) {
+    return NextResponse.json(
+      { error: "Please type the hero name for Hero Spam." },
+      { status: 422 },
+    );
+  }
+
+  if (identity === "show" && !cleanHandle(body.tiktokUsername)) {
+    return NextResponse.json(
+      { error: "Add your TikTok username to show your identity." },
+      { status: 422 },
+    );
+  }
+
+  const quote = calculateQuote({
+    currentRank: body.currentRank as RankKey,
+    currentStars: Number(body.currentStars ?? 0),
+    desiredRank: body.desiredRank as RankKey,
+    targetStars: Number(body.targetStars ?? 0),
+    heroSpam: Boolean(body.heroSpam),
+    heroName,
+  });
+
+  if (!quote.ok) {
+    return NextResponse.json({ error: quote.error }, { status: 422 });
+  }
+
+  const order = createOrder({
+    currentRank: quote.currentRank,
+    currentStars: Number(body.currentStars ?? 0),
+    desiredRank: quote.desiredRank,
+    targetStars: Number(body.targetStars ?? 0),
+    starsToGain: quote.starsToGain,
+    heroSpam: Boolean(body.heroSpam && heroName),
+    heroName,
+    subtotal: quote.subtotal,
+    heroSpamTotal: quote.heroSpam.total,
+    total: quote.estimatedTotal,
+    method,
+    identity,
+    tiktokUsername: identity === "show" ? cleanHandle(body.tiktokUsername) : undefined,
+    tiktokPhotoUrl:
+      identity === "show" && typeof body.tiktokPhotoUrl === "string"
+        ? body.tiktokPhotoUrl.slice(0, 500)
+        : undefined,
+  });
+
+  const description = `${RANK_BY_KEY[quote.currentRank].name} ${body.currentStars}★ → ${RANK_BY_KEY[quote.desiredRank].name} ${body.targetStars}★ · ${order.reference}`;
+
+  // ---- DEMO MODE: no PayMongo key configured ------------------------------
+  if (isDemoMode()) {
+    if (method === "gcash") {
+      updateOrder(order.reference, { status: "pending" });
+      return NextResponse.json({
+        mode: "demo",
+        reference: order.reference,
+        method,
+        checkoutUrl: `${baseUrl()}/checkout/${order.reference}`,
+        total: order.total,
+      });
+    }
+
+    return NextResponse.json({
+      mode: "demo",
+      reference: order.reference,
+      method,
+      total: order.total,
+      qrImage: GCASH_QR_IMAGE,
+      qrExpiresInSeconds: 1800,
+    });
+  }
+
+  // ---- LIVE MODE ----------------------------------------------------------
+  try {
+    if (method === "gcash") {
+      const session = await createCheckoutSession({
+        amountCentavos: order.total,
+        description,
+        reference: order.reference,
+        method: "gcash",
+        successUrl: `${baseUrl()}/checkout/${order.reference}?paid=1`,
+        cancelUrl: `${baseUrl()}/?cancelled=${order.reference}#calculator`,
+        metadata: { reference: order.reference, service: "mlbb-pilot" },
+      });
+      updateOrder(order.reference, { paymongoCheckoutId: session.id });
+      return NextResponse.json({
+        mode: "live",
+        reference: order.reference,
+        method,
+        total: order.total,
+        checkoutUrl: session.attributes.checkout_url,
+      });
+    }
+
+    const intent = await createQrPhIntent({
+      amountCentavos: order.total,
+      description,
+      reference: order.reference,
+      metadata: { reference: order.reference, service: "mlbb-pilot" },
+    });
+
+    updateOrder(order.reference, { paymongoLinkId: intent.id });
+
+    return NextResponse.json({
+      mode: "live",
+      reference: order.reference,
+      method,
+      total: order.total,
+      qrImage: intent.qrImageUrl || GCASH_QR_IMAGE,
+      qrExpiresInSeconds: 1800,
+      intentId: intent.id,
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Could not start the payment.";
+    return NextResponse.json({ error: message }, { status: 502 });
+  }
+}
