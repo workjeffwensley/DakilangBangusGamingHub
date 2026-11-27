@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import { Crown, ExternalLink, Trophy } from "lucide-react";
 import { HERO_SLIDES, SITE } from "@/lib/site";
-import Reveal from "./Reveal";
+import Reveal from "../components/Reveal";
 
 export default function Piloters() {
   const [index, setIndex] = useState(0);
