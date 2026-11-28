@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { readJson } from "@/lib/http";
 import { MessageCircle, Send, Sparkles, X } from "lucide-react";
 
 type Message = { role: "user" | "assistant"; content: string };
@@ -130,7 +131,8 @@ export default function SupportChat() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: next.slice(-8) }),
       });
-      const data = (await res.json()) as { reply?: string; error?: string };
+      const result = await readJson<{ reply?: string; error?: string }>(res);
+      const data = result.ok ? result.data : { reply: result.error };
       setMessages((current) => [
         ...current,
         {

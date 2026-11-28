@@ -58,6 +58,24 @@ verifies the `Paymongo-Signature` header and flips the order to `paid`.
 polls it and also double-checks PayMongo directly, so a delayed webhook never
 leaves a paid client stuck on "waiting".
 
+## Client reviews (`/api/reviews`)
+
+Under **Recent Clients** every review shows the reviewer's TikTok handle, a star
+total and the breakdown (5★ → 1★) used as a filter.
+
+Flow enforced by the API, not just the UI:
+
+1. `GET /api/reviews` returns `{ reviews, summary }`.
+2. The client types their TikTok username; the form calls `/api/tiktok` to
+   confirm the account exists. Unverified handles cannot be rated.
+3. `POST /api/reviews` re-verifies the handle server-side, then requires a
+   **1–5 star rating** and a **comment of 10–400 characters**.
+4. One review per TikTok account (`409` on a duplicate).
+
+Reviews live in `.data/reviews.json` through `lib/feedback.ts`; the store
+falls back to memory if the filesystem is read-only. Seeded demo reviews are
+removed as real ones arrive (seeds are never written back to disk).
+
 ## Pricing engine (`lib/pricing.ts`)
 
 Shared by the UI, the API and the AI chat, so numbers can never drift:
@@ -105,6 +123,7 @@ app/
   api/orders/[reference]/     status polling
   api/webhooks/paymongo/      signature-verified webhook
   api/chat/                   support chat
+  api/reviews/                client ratings + feedback
 components/                   snow, lights, reveal, calculator, chat …
 lib/
   pricing.ts                  ranks + pricing engine
@@ -112,6 +131,8 @@ lib/
   knowledge.ts                chat knowledge base
   assistant.ts                chat logic
   orders.ts                   JSON order store
+  feedback.ts                 review store + star summary
+  http.ts                     safe JSON parsing for client fetches
   paymongo.ts                 PayMongo client
 public/images/                rank icons + profile art
 ```

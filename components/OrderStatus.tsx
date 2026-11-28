@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { readJson } from "@/lib/http";
 
 type Props = {
   reference: string;
@@ -21,9 +22,11 @@ export default function OrderStatus({ reference, initialStatus, method, demo }: 
         const url = `/api/orders/${reference}${markDemoPaid ? "?demoPaid=1" : ""}`;
         const res = await fetch(url, { cache: "no-store" });
         if (!res.ok) return;
-        const data = (await res.json()) as {
+        const result = await readJson<{
           order?: { status?: "pending" | "paid" | "cancelled" };
-        };
+        }>(res);
+        if (!result.ok) return;
+        const data = result.data;
         if (data.order?.status) setStatus(data.order.status);
       } finally {
         setChecking(false);

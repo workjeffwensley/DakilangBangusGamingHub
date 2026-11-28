@@ -39,30 +39,55 @@ export type Order = {
 
 /**
  * Tiny file-backed order store. Zero native deps, survives dev restarts and
- * works on a single Node host (VPS / Vercel with a mounted volume). Swap
- * `readAll` / `writeAll` for Postgres or Vercel KV in production if you scale.
+ * works on a single Node host (VPS, or a serverless host with a mounted
+ * volume / writable ORDER_DATA_DIR). Swap `readAll` / `writeAll` for Postgres
+ * or Vercel KV in production if you scale.
  */
 const DATA_DIR = process.env.ORDER_DATA_DIR || path.join(process.cwd(), ".data");
 const ORDERS_FILE = path.join(DATA_DIR, "orders.json");
 
 type DB = { orders: Order[] };
 
+/**
+ * In-memory mirror. Serverless filesystems (Vercel, Netlify, …) are read-only
+ * or wiped between invocations, so when a write fails we still return a valid
+ * order to the caller — payment must never crash because of bookkeeping.
+ */
+const memory = new Map<string, Order>();
+let lastWriteError: Error | null = null;
+
+/** True when the store could not be persisted (read-only host, quota, …). */
+export function lastStoreError(): string | null {
+  return lastWriteError ? lastWriteError.message : null;
+}
+
 function readAll(): DB {
   try {
     const raw = fs.readFileSync(ORDERS_FILE, "utf8");
     const parsed = JSON.parse(raw) as DB;
-    if (!Array.isArray(parsed.orders)) return { orders: [] };
+    if (!Array.isArray(parsed.orders)) return { orders: [...memory.values()] };
+    for (const order of parsed.orders) memory.set(order.reference, order);
     return parsed;
   } catch {
-    return { orders: [] };
+    return { orders: [...memory.values()] };
   }
 }
 
 function writeAll(db: DB) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmp = `${ORDERS_FILE}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(db, null, 2), "utf8");
-  fs.renameSync(tmp, ORDERS_FILE);
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmp = `${ORDERS_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(db, null, 2), "utf8");
+    fs.renameSync(tmp, ORDERS_FILE);
+    lastWriteError = null;
+  } catch (error) {
+    // Keep the order in memory so the checkout flow keeps working, and log the
+    // real reason once so it shows up in the host's runtime logs.
+    lastWriteError = error instanceof Error ? error : new Error(String(error));
+    console.error(
+      `[orders] Could not persist to ${ORDERS_FILE}: ${lastWriteError.message}`,
+    );
+  }
 }
 
 export function newReference(): string {
@@ -84,12 +109,13 @@ export function createOrder(input: Omit<Order, "id" | "reference" | "createdAt" 
     status: "pending",
   };
   db.orders.push(order);
+  memory.set(reference, order);
   writeAll(db);
   return order;
 }
 
 export function getOrderByReference(reference: string): Order | undefined {
-  return readAll().orders.find((order) => order.reference === reference);
+  return readAll().orders.find((order) => order.reference === reference) ?? memory.get(reference);
 }
 
 export function getOrderById(id: string): Order | undefined {
@@ -102,10 +128,14 @@ export function updateOrder(
 ): Order | undefined {
   const db = readAll();
   const index = db.orders.findIndex((order) => order.reference === reference);
-  if (index === -1) return undefined;
-  db.orders[index] = { ...db.orders[index], ...patch };
+  const base = index === -1 ? memory.get(reference) : db.orders[index];
+  if (!base) return undefined;
+  const updated: Order = { ...base, ...patch };
+  if (index === -1) db.orders.push(updated);
+  else db.orders[index] = updated;
+  memory.set(reference, updated);
   writeAll(db);
-  return db.orders[index];
+  return updated;
 }
 
 /** Public, privacy-safe view of an order (used by the checkout page + tracking). */

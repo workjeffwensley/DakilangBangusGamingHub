@@ -49,12 +49,28 @@ async function paymongo<T>(
   });
 
   const text = await res.text();
-  const json = text ? JSON.parse(text) : {};
+  let json: {
+    errors?: { detail?: string; code?: string }[];
+    data?: unknown;
+  } = {};
+  try {
+    // PayMongo's edge can answer with an HTML error page during outages.
+    json = text ? JSON.parse(text) : {};
+  } catch {
+    json = {};
+  }
   if (!res.ok) {
     const detail =
-      json?.errors?.map((e: { detail?: string }) => e.detail).join("; ") ||
-      `PayMongo error (${res.status})`;
+      json?.errors?.map((e) => e.detail).filter(Boolean).join("; ") ||
+      (res.status >= 500
+        ? `PayMongo is unavailable right now (HTTP ${res.status}). Please try again in a moment.`
+        : `PayMongo rejected the request (HTTP ${res.status}).`);
     throw new Error(detail);
+  }
+  if (!json || typeof json !== "object" || json.data === undefined) {
+    throw new Error(
+      "PayMongo returned an unexpected response. Please try again in a moment.",
+    );
   }
   return json as PayMongoResponse<T>;
 }

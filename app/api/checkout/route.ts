@@ -40,6 +40,23 @@ function cleanHandle(value: unknown): string {
 }
 
 export async function POST(request: Request) {
+  try {
+    return await handleCheckout(request);
+  } catch (error) {
+    // Last line of defence: an unhandled exception here would return an empty
+    // body, and the browser would only say "Unexpected end of JSON input".
+    console.error("[checkout] unhandled error", error);
+    return NextResponse.json(
+      {
+        error:
+          "We couldn't start the payment just now. Please try again, or message @dakilangbangus on TikTok to pay directly.",
+      },
+      { status: 500 },
+    );
+  }
+}
+
+async function handleCheckout(request: Request) {
   let body: Body;
   try {
     body = (await request.json()) as Body;
@@ -127,6 +144,22 @@ export async function POST(request: Request) {
     });
   }
 
+  // A live key that isn't a PayMongo secret key (whitespace, quotes pasted into
+  // the dashboard, a public pk_ key) must not reach PayMongo: the 401 would
+  // surface as an opaque error at the customer's checkout button.
+  if (!isDemoMode() && !/^(sk|rk)_(test|live)_/.test(process.env.PAYMONGO_SECRET_KEY!.trim())) {
+    console.error(
+      "[checkout] PAYMONGO_SECRET_KEY is set but does not look like an sk_live_/sk_test_ key.",
+    );
+    return NextResponse.json(
+      {
+        error:
+          "Online payments are temporarily unavailable. Message @dakilangbangus on TikTok and we'll take your payment manually.",
+      },
+      { status: 503, headers: { "cache-control": "no-store" } },
+    );
+  }
+
   // ---- LIVE MODE ----------------------------------------------------------
   try {
     if (method === "gcash") {
@@ -170,6 +203,15 @@ export async function POST(request: Request) {
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Could not start the payment.";
-    return NextResponse.json({ error: message }, { status: 502 });
+    console.error("[checkout] PayMongo error", error);
+    return NextResponse.json(
+      {
+        error:
+          /not allowed|not activated|not configured|configuration/i.test(message)
+            ? `${message} — message @dakilangbangus on TikTok and we'll take your payment manually.`
+            : message,
+      },
+      { status: 502, headers: { "cache-control": "no-store" } },
+    );
   }
 }

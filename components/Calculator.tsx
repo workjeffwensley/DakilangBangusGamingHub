@@ -38,6 +38,7 @@ import {
   type RankKey,
 } from "@/lib/pricing";
 import { GCASH, PAYMENTS, SITE } from "@/lib/site";
+import { readJson } from "@/lib/http";
 import TikTokAvatar from "./TikTokAvatar";
 import Reveal from "./Reveal";
 
@@ -122,11 +123,15 @@ export default function Calculator() {
           tiktokPhotoUrl: tiktokPhotoUrl.trim(),
         }),
       });
-      const data = (await res.json()) as PaymentResponse;
-      if (!res.ok) {
-        setError(data.error || "Could not start the payment. Please try again.");
+      // Never call res.json() blindly: an empty body (the route crashed) or an
+      // HTML error page throws "Unexpected end of JSON input" and hides the real
+      // reason from both the customer and support.
+      const result = await readJson<PaymentResponse>(res);
+      if (!result.ok) {
+        setError(result.error);
         return;
       }
+      const data = result.data;
       setPayment(data);
 
       if (method === "gcash") {
