@@ -49,25 +49,27 @@ export default function Hero() {
                 <span className="gradient-title">Dakilang Bangus</span>
                 <span className="mt-0.5 block text-xmas-red">Gaming Hub</span>
               </h1>
-              <ul className="mt-3 flex flex-wrap items-center justify-center gap-1.5 sm:justify-start">
-                {SITE.services.map((service) => (
-                  <li
-                    key={service.label}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-display text-xs font-extrabold sm:text-[13px] ${
-                      service.soon
-                        ? "border-white/15 bg-white/[0.06] text-white/55"
-                        : "border-xmas-green/35 bg-xmas-green/15 text-xmas-green-light"
-                    }`}
-                  >
-                    {service.soon ? (
-                      <Clock className="h-3 w-3 shrink-0 text-white/40" aria-hidden="true" />
-                    ) : (
-                      <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+              {/* Plain highlighted text — no pill borders */}
+              <ul className="mt-3 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 font-display text-xs font-extrabold sm:justify-start sm:text-[13px]">
+                {SITE.services.map((service, i) => (
+                  <li key={service.label} className="inline-flex items-center gap-1.5">
+                    {i > 0 && (
+                      <span className="text-white/25" aria-hidden="true">
+                        ·
+                      </span>
                     )}
-                    {service.label}
+                    <span
+                      className={
+                        service.soon
+                          ? "text-white/45"
+                          : "text-xmas-green-light drop-shadow-[0_0_12px_rgba(46,230,166,0.45)]"
+                      }
+                    >
+                      {service.label}
+                    </span>
                     {service.soon && (
-                      <span className="rounded-full bg-white/10 px-1.5 py-px text-[9px] font-extrabold uppercase tracking-wider text-white/50">
-                        soon
+                      <span className="text-[9px] font-extrabold uppercase tracking-wider text-white/30">
+                        (soon)
                       </span>
                     )}
                   </li>

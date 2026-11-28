@@ -17,6 +17,7 @@ import {
   Info,
   QrCode,
   ReceiptText,
+  ShieldCheck,
   Sparkles,
   Star,
   Gamepad2,
@@ -36,7 +37,7 @@ import {
   type RankInfo,
   type RankKey,
 } from "@/lib/pricing";
-import { PAYMENTS, SITE } from "@/lib/site";
+import { GCASH, PAYMENTS, SITE } from "@/lib/site";
 import TikTokAvatar from "./TikTokAvatar";
 import Reveal from "./Reveal";
 
@@ -63,7 +64,10 @@ export default function Calculator() {
   const [targetStars, setTargetStars] = useState("25");
 
   const [fieldsTab, setFieldsTab] = useState<"current" | "desired">("current");
+  // `heroSpam` = the customer wants it. `heroOpen` = the panel is expanded.
+  // They must be independent, otherwise unticking the box closes the panel.
   const [heroSpam, setHeroSpam] = useState(false);
+  const [heroOpen, setHeroOpen] = useState(false);
   const [heroName, setHeroName] = useState("");
 
   const [identity, setIdentity] = useState<Identity>("hide");
@@ -136,8 +140,14 @@ export default function Calculator() {
       }
 
       setStep("qr");
-    } catch {
-      setError("Network problem. Please check your connection and try again.");
+    } catch (err) {
+      // Never hide the real reason — it makes support impossible.
+      const detail = err instanceof Error ? err.message : String(err);
+      setError(
+        /fetch|network|load failed/i.test(detail)
+          ? "Couldn't reach the payment server. If you're on `npm run dev`, wait for it to finish compiling, then try again."
+          : `Payment failed: ${detail}`
+      );
     } finally {
       setBusy("");
     }
@@ -218,10 +228,10 @@ export default function Calculator() {
     <div className="mt-3 overflow-hidden rounded-xl border border-white/15 bg-white/5">
       <button
         type="button"
-        onClick={() => setHeroSpam((v) => !v)}
-        aria-expanded={heroSpam}
+        onClick={() => setHeroOpen((v) => !v)}
+        aria-expanded={heroOpen}
         className={`flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition ${
-          heroSpam ? "bg-xmas-blue/20" : "hover:bg-white/5"
+          heroOpen ? "bg-xmas-blue/20" : "hover:bg-white/5"
         }`}
       >
         <span className="flex min-w-0 items-center gap-2.5 font-display text-sm font-extrabold text-white">
@@ -235,7 +245,14 @@ export default function Calculator() {
             <Gamepad2 className="h-4 w-4" aria-hidden="true" />
           </span>
           <span className="min-w-0">
-            <span className="block truncate">WITH HERO SPAM</span>
+            <span className="flex items-center gap-1.5">
+              <span className="truncate">WITH HERO SPAM</span>
+              {heroSpam && !heroOpen && (
+                <span className="rounded-full border border-xmas-green/40 bg-xmas-green/20 px-1.5 py-px text-[9px] font-extrabold uppercase tracking-wider text-xmas-green-light">
+                  on
+                </span>
+              )}
+            </span>
             <span className="block text-[10px] font-bold uppercase tracking-wider text-xmas-blue-light/80">
               +{formatPeso(HERO_SPAM_PER_STAR)} per star
             </span>
@@ -243,13 +260,13 @@ export default function Calculator() {
         </span>
         <ChevronDown
           className={`h-4 w-4 shrink-0 text-white/50 transition-transform ${
-            heroSpam ? "rotate-180" : ""
+            heroOpen ? "rotate-180" : ""
           }`}
           aria-hidden="true"
         />
       </button>
 
-      {heroSpam && (
+      {heroOpen && (
         <div className="space-y-2.5 border-t border-white/10 p-3">
           <label className="flex cursor-pointer items-start gap-2.5">
             <input
@@ -465,6 +482,18 @@ export default function Calculator() {
           </div>
         </div>
       )}
+
+      {/* Data privacy — shown for both Hide and Show identity */}
+      <p className="mt-2.5 flex items-start gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-2 text-[10px] font-semibold leading-snug text-white/45">
+        <ShieldCheck className="mt-px h-3 w-3 shrink-0 text-xmas-green/80" aria-hidden="true" />
+        <span>
+          <strong className="text-white/65">Data Privacy.</strong> Your TikTok
+          username and photo are used only to verify your order and, if you
+          chose Show Identity, to display it in Recent Clients after payment.
+          We never sell or share your data, and you may ask us to remove your
+          identity at any time by messaging @dakilangbangus on TikTok.
+        </span>
+      </p>
     </div>
 
     {/* Pay buttons */}
@@ -544,7 +573,7 @@ export default function Calculator() {
             <div
               role="dialog"
               aria-modal="true"
-              aria-label="Scan to pay with QR Ph"
+              aria-label="Scan with GCash to pay"
               className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/75 p-3 py-6 backdrop-blur-md sm:items-center"
               onClick={() => setStep("result")}
             >
@@ -556,12 +585,10 @@ export default function Calculator() {
                   <div>
                     <p className="flex items-center gap-1.5 font-display text-lg font-extrabold text-white">
                       <QrCode className="h-5 w-5 text-xmas-blue-light" aria-hidden="true" />
-                      Scan to pay with QR Ph
+                      Scan with GCash to pay
                     </p>
                     <p className="text-xs font-semibold text-white/50">
-                      {payment.mode === "demo"
-                        ? "Demo QR — connect PayMongo to accept real payments."
-                        : "Open GCash / your bank app and scan."}
+                      Confirm the name and number below before paying.
                     </p>
                   </div>
                   <button
@@ -592,9 +619,29 @@ export default function Calculator() {
                   )}
                 </div>
 
+                {/* Who the money goes to — proves the QR is the real merchant */}
+                <div className="mt-2 rounded-xl border border-white/20 bg-white/[0.07] px-3 py-2">
+                  <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-white/40">
+                    Account Name
+                  </p>
+                  <p className="font-display text-sm font-extrabold leading-tight text-white">
+                    {GCASH.accountName}
+                  </p>
+                  <p className="mt-1 text-[9px] font-extrabold uppercase tracking-[0.16em] text-white/40">
+                    GCash Number
+                  </p>
+                  <p className="flex items-center gap-1.5 font-display text-sm font-extrabold tracking-wide text-xmas-green-light">
+                    {GCASH.accountNumber}
+                    <span className="inline-flex items-center gap-0.5 rounded-full border border-xmas-green/35 bg-xmas-green/15 px-1.5 py-px text-[8px] font-extrabold uppercase tracking-wider text-xmas-green-light">
+                      <ShieldCheck className="h-2.5 w-2.5" aria-hidden="true" />
+                      Verified
+                    </span>
+                  </p>
+                </div>
+
                 <ol className="mt-2 space-y-0.5 rounded-xl border border-white/10 bg-white/[0.05] px-2.5 py-1.5 text-left text-[10px] font-semibold leading-snug text-white/50">
-                  <li>1. Open GCash → <span className="text-white/80">Scan QR</span> (or any QR Ph app).</li>
-                  <li>2. Pay exactly <span className="text-white/80">{formatPeso(payment.total)}</span>.</li>
+                  <li>1. Open GCash → <span className="text-white/80">Scan QR</span>.</li>
+                  <li>2. If the amount is blank or wrong, type it yourself.</li>
                   <li>3. Send the receipt + Order ID on TikTok.</li>
                 </ol>
 
@@ -606,6 +653,16 @@ export default function Calculator() {
                     {formatPeso(payment.total)}
                   </p>
                 </div>
+
+                {/* The QR carries a fixed amount, so the customer must check it */}
+                <p className="mt-1.5 flex items-start gap-1.5 rounded-lg border border-xmas-gold/35 bg-xmas-gold/10 px-2.5 py-1.5 text-left text-[10px] font-semibold leading-snug text-xmas-gold">
+                  <TriangleAlert className="mt-px h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>
+                    Your GCash app may show a different amount. Send exactly
+                    <strong className="text-white"> {formatPeso(payment.total)}</strong>,
+                    otherwise your order will not be processed.
+                  </span>
+                </p>
 
                 <div className="glass mt-2 flex items-center justify-between gap-2 px-2.5 py-1.5">
                   <div className="text-left">

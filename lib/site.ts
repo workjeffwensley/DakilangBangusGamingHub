@@ -12,6 +12,16 @@ export const PAYMENTS = {
   qrph: true,
 };
 
+/**
+ * The GCash account that receives QR payments. Shown under the QR code so
+ * clients can confirm the code belongs to the real merchant.
+ */
+export const GCASH = {
+  accountName: "JEFF WENSLEY P.",
+  accountNumber: "+639949149636",
+  qrImage: "/images/GCASHQRCODE-ONLY.png",
+};
+
 export const SITE = {
   brand: "Dakilang Bangus",
   fullName: "Dakilang Bangus Gaming Hub",

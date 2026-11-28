@@ -2,13 +2,22 @@
 
 import Image from "next/image";
 import { useState } from "react";
-import { BadgeCheck, ChevronDown, ChevronUp, Quote, Star, Users } from "lucide-react";
+import {
+  BadgeCheck,
+  ChevronDown,
+  ChevronUp,
+  Quote,
+  Star,
+  UserRound,
+  Users,
+} from "lucide-react";
 import { RANK_BY_KEY, type RankKey } from "@/lib/pricing";
 import Reveal from "./Reveal";
 
 type Client = {
   username: string;
-  avatar: string;
+  /** TikTok profile photo. null when the client has none (renders black). */
+  avatar: string | null;
   currentRank: RankKey;
   currentStars: number;
   desiredRank: RankKey;
@@ -18,26 +27,26 @@ type Client = {
 };
 
 const CLIENTS: Client[] = [
-  { username: "kai_mobile", avatar: "/images/BANGUSPROFILE.jpg", currentRank: "legend", currentStars: 12, desiredRank: "mythic", desiredStars: 8, completed: "Dec 22, 2025", note: "Fast pilot, updated me every game." },
-  { username: "gusion.main", avatar: "/images/BANGUSKADITAGLOBAL.jpg", currentRank: "epic", currentStars: 3, desiredRank: "legend", desiredStars: 15, completed: "Dec 21, 2025", note: "Hero spam on Gusion — clean win rate." },
-  { username: "lunoxity", avatar: "/images/BANGUSCECILIONGLOBAL.jpg", currentRank: "mythic", currentStars: 4, desiredRank: "honor", desiredStars: 30, completed: "Dec 21, 2025", note: "Super smooth, no stress." },
-  { username: "bea_mlbb", avatar: "/images/BANGUSOVERALLWRHERO.jpg", currentRank: "honor", currentStars: 28, desiredRank: "glory", desiredStars: 55, completed: "Dec 20, 2025", note: "Worth every peso. Legit!" },
-  { username: "tzy_23", avatar: "/images/BANGUSPROFILE.jpg", currentRank: "epic", currentStars: 0, desiredRank: "epic", desiredStars: 25, completed: "Dec 20, 2025", note: "First time client, will return." },
-  { username: "phantom.jg", avatar: "/images/BANGUSKADITAGLOBAL.jpg", currentRank: "legend", currentStars: 22, desiredRank: "mythic", desiredStars: 20, completed: "Dec 19, 2025", note: "Very professional updates." },
-  { username: "cecilion_king", avatar: "/images/BANGUSCECILIONGLOBAL.jpg", currentRank: "glory", currentStars: 60, desiredRank: "immortal", desiredStars: 102, completed: "Dec 19, 2025", note: "Hit Immortal before the season ended." },
-  { username: "notyourgirl", avatar: "/images/BANGUSOVERALLWRHERO.jpg", currentRank: "mythic", currentStars: 1, desiredRank: "mythic", desiredStars: 24, completed: "Dec 18, 2025", note: "Fast transaction as promised." },
-  { username: "juan.pilot", avatar: "/images/BANGUSPROFILE.jpg", currentRank: "legend", currentStars: 5, desiredRank: "honor", desiredStars: 27, completed: "Dec 18, 2025", note: "Sulit! Thank you boss." },
-  { username: "miya_gold", avatar: "/images/BANGUSKADITAGLOBAL.jpg", currentRank: "epic", currentStars: 14, desiredRank: "legend", desiredStars: 20, completed: "Dec 17, 2025", note: "Ordered twice in one week." },
-  { username: "selena.gf", avatar: "/images/BANGUSCECILIONGLOBAL.jpg", currentRank: "honor", currentStars: 40, desiredRank: "glory", desiredStars: 62, completed: "Dec 17, 2025", note: "Clean and secured account." },
-  { username: "daddy_ml", avatar: "/images/BANGUSOVERALLWRHERO.jpg", currentRank: "mythic", currentStars: 18, desiredRank: "honor", desiredStars: 33, completed: "Dec 16, 2025", note: "Trusted since 2023." },
-  { username: "snowieee", avatar: "/images/BANGUSPROFILE.jpg", currentRank: "legend", currentStars: 0, desiredRank: "mythic", desiredStars: 12, completed: "Dec 16, 2025", note: "Christmas promo vibes 🎄" },
-  { username: "hazard_ph", avatar: "/images/BANGUSKADITAGLOBAL.jpg", currentRank: "glory", currentStars: 52, desiredRank: "immortal", desiredStars: 110, completed: "Dec 15, 2025", note: "Immortal push done in 2 days." },
-  { username: "kimmy.bomb", avatar: "/images/BANGUSCECILIONGLOBAL.jpg", currentRank: "epic", currentStars: 8, desiredRank: "epic", desiredStars: 25, completed: "Dec 15, 2025", note: "Very accommodating pilot." },
-  { username: "gloo.wall", avatar: "/images/BANGUSOVERALLWRHERO.jpg", currentRank: "mythic", currentStars: 23, desiredRank: "honor", desiredStars: 45, completed: "Dec 14, 2025", note: "Secured account promise is real." },
-  { username: "aldous_one", avatar: "/images/BANGUSPROFILE.jpg", currentRank: "legend", currentStars: 18, desiredRank: "mythic", desiredStars: 22, completed: "Dec 14, 2025", note: "Quick confirmation on TikTok." },
-  { username: "floryn.heal", avatar: "/images/BANGUSKADITAGLOBAL.jpg", currentRank: "honor", currentStars: 25, desiredRank: "glory", desiredStars: 50, completed: "Dec 13, 2025", note: "Nice and easy transaction." },
-  { username: "chou.flick", avatar: "/images/BANGUSCECILIONGLOBAL.jpg", currentRank: "mythic", currentStars: 10, desiredRank: "glory", desiredStars: 58, completed: "Dec 13, 2025", note: "Hero spam on Chou, perfect." },
-  { username: "estes.main", avatar: "/images/BANGUSOVERALLWRHERO.jpg", currentRank: "epic", currentStars: 0, desiredRank: "legend", desiredStars: 25, completed: "Dec 12, 2025", note: "Smooth from Epic to Legend." },
+  { username: "kai_mobile", avatar: null, currentRank: "legend", currentStars: 12, desiredRank: "mythic", desiredStars: 8, completed: "Dec 22, 2025", note: "Fast pilot, updated me every game." },
+  { username: "gusion.main", avatar: null, currentRank: "epic", currentStars: 3, desiredRank: "legend", desiredStars: 15, completed: "Dec 21, 2025", note: "Hero spam on Gusion — clean win rate." },
+  { username: "lunoxity", avatar: null, currentRank: "mythic", currentStars: 4, desiredRank: "honor", desiredStars: 30, completed: "Dec 21, 2025", note: "Super smooth, no stress." },
+  { username: "bea_mlbb", avatar: null, currentRank: "honor", currentStars: 28, desiredRank: "glory", desiredStars: 55, completed: "Dec 20, 2025", note: "Worth every peso. Legit!" },
+  { username: "tzy_23", avatar: null, currentRank: "epic", currentStars: 0, desiredRank: "epic", desiredStars: 25, completed: "Dec 20, 2025", note: "First time client, will return." },
+  { username: "phantom.jg", avatar: null, currentRank: "legend", currentStars: 22, desiredRank: "mythic", desiredStars: 20, completed: "Dec 19, 2025", note: "Very professional updates." },
+  { username: "cecilion_king", avatar: null, currentRank: "glory", currentStars: 60, desiredRank: "immortal", desiredStars: 102, completed: "Dec 19, 2025", note: "Hit Immortal before the season ended." },
+  { username: "notyourgirl", avatar: null, currentRank: "mythic", currentStars: 1, desiredRank: "mythic", desiredStars: 24, completed: "Dec 18, 2025", note: "Fast transaction as promised." },
+  { username: "juan.pilot", avatar: null, currentRank: "legend", currentStars: 5, desiredRank: "honor", desiredStars: 27, completed: "Dec 18, 2025", note: "Sulit! Thank you boss." },
+  { username: "miya_gold", avatar: null, currentRank: "epic", currentStars: 14, desiredRank: "legend", desiredStars: 20, completed: "Dec 17, 2025", note: "Ordered twice in one week." },
+  { username: "selena.gf", avatar: null, currentRank: "honor", currentStars: 40, desiredRank: "glory", desiredStars: 62, completed: "Dec 17, 2025", note: "Clean and secured account." },
+  { username: "daddy_ml", avatar: null, currentRank: "mythic", currentStars: 18, desiredRank: "honor", desiredStars: 33, completed: "Dec 16, 2025", note: "Trusted since 2023." },
+  { username: "snowieee", avatar: null, currentRank: "legend", currentStars: 0, desiredRank: "mythic", desiredStars: 12, completed: "Dec 16, 2025", note: "Christmas promo vibes 🎄" },
+  { username: "hazard_ph", avatar: null, currentRank: "glory", currentStars: 52, desiredRank: "immortal", desiredStars: 110, completed: "Dec 15, 2025", note: "Immortal push done in 2 days." },
+  { username: "kimmy.bomb", avatar: null, currentRank: "epic", currentStars: 8, desiredRank: "epic", desiredStars: 25, completed: "Dec 15, 2025", note: "Very accommodating pilot." },
+  { username: "gloo.wall", avatar: null, currentRank: "mythic", currentStars: 23, desiredRank: "honor", desiredStars: 45, completed: "Dec 14, 2025", note: "Secured account promise is real." },
+  { username: "aldous_one", avatar: null, currentRank: "legend", currentStars: 18, desiredRank: "mythic", desiredStars: 22, completed: "Dec 14, 2025", note: "Quick confirmation on TikTok." },
+  { username: "floryn.heal", avatar: null, currentRank: "honor", currentStars: 25, desiredRank: "glory", desiredStars: 50, completed: "Dec 13, 2025", note: "Nice and easy transaction." },
+  { username: "chou.flick", avatar: null, currentRank: "mythic", currentStars: 10, desiredRank: "glory", desiredStars: 58, completed: "Dec 13, 2025", note: "Hero spam on Chou, perfect." },
+  { username: "estes.main", avatar: null, currentRank: "epic", currentStars: 0, desiredRank: "legend", desiredStars: 25, completed: "Dec 12, 2025", note: "Smooth from Epic to Legend." },
 ];
 
 const PER_PAGE = 5;
@@ -101,14 +110,18 @@ export default function RecentClients() {
                   key={client.username}
                   className="tile flex items-center gap-3 p-2.5"
                 >
-                  <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-full border border-white/25 bg-white/10 sm:h-12 sm:w-12">
-                    <Image
-                      src={client.avatar}
-                      alt={`${client.username} TikTok profile`}
-                      fill
-                      sizes="48px"
-                      className="object-cover"
-                    />
+                  <span className="relative grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full border border-white/20 bg-black sm:h-12 sm:w-12">
+                    {client.avatar ? (
+                      <Image
+                        src={client.avatar}
+                        alt={`${client.username} TikTok profile`}
+                        fill
+                        sizes="48px"
+                        className="object-cover"
+                      />
+                    ) : (
+                      <UserRound className="h-5 w-5 text-white/30" aria-hidden="true" />
+                    )}
                   </span>
 
                   <div className="min-w-0 flex-1">

@@ -9,13 +9,14 @@ import {
 } from "@/lib/paymongo";
 
 /**
- * The hub's own GCash / QR Ph code. GCASHQRCODE-CROP.jpg is a square crop
- * of GCASHQRCODE.jpg around the QR itself (account details already masked
- * in the source), so it scans cleanly at any size.
+ * The hub's own GCash QR code. GCASHQRCODE-ONLY.png is the code cropped
+ * away from the surrounding receipt card, with a proper quiet zone. It was
+ * decoded with jsQR to confirm it still scans, and the merchant name and
+ * number are shown as text beneath it in the UI.
  * Used whenever PayMongo is not configured, and as a fallback if a live
  * intent comes back without an image.
  */
-const GCASH_QR_IMAGE = "/images/GCASHQRCODE-CROP.jpg";
+const GCASH_QR_IMAGE = "/images/GCASHQRCODE-ONLY.png";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
