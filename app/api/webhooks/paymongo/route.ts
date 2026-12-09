@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { updateOrder } from "@/lib/orders";
+import { findByPaymongoLinkId, updateOrder } from "@/lib/orders";
 import { verifyWebhookSignature } from "@/lib/paymongo";
 
 export const runtime = "nodejs";
@@ -52,6 +52,21 @@ export async function POST(request: Request) {
   const type = event.data?.attributes?.type ?? "";
   const reference = referenceFrom(event);
 
+  // QR Ph dynamic codes settle through a Payment Intent (the code is tied to
+  // the intent id stored on the order as paymongoLinkId), so a qrph_settled
+  // event carries no reference_number — match it by intent id instead.
+  if (type === "qrph_settled") {
+    const intentId = event.data?.attributes?.data?.id;
+    if (intentId) {
+      const order = findByPaymongoLinkId(intentId);
+      if (order) {
+        updateOrder(order.reference, {
+          status: "paid",
+          paidAt: new Date().toISOString(),
+        });
+      }
+    }
+  }
   if (reference && type.endsWith("payment.paid")) {
     const paymentId = event.data?.attributes?.data?.attributes?.payments?.[0]?.id;
     updateOrder(reference, {

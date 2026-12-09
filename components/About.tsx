@@ -23,6 +23,9 @@ export default function About() {
           <h2 className="heading-claus mt-2 text-2xl sm:text-4xl">
             Dakilang Bangus MLBB Pilot Service
           </h2>
+          <p className="mx-auto mt-1 max-w-xl text-sm font-bold text-xmas-cream/80">
+            Made by {SITE.registeredBusinessName} · DTI Approved
+          </p>
         </Reveal>
 
         <Reveal className="card-xmas p-4 pt-7 sm:p-6 sm:pt-8" delay={1}>

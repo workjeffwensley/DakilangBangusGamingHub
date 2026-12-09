@@ -60,7 +60,7 @@ function renderInline(text: string) {
       return (
         <code
           key={i}
-          className="rounded bg-white/10 px-1 py-0.5 font-mono text-[11px]"
+          className="rounded bg-white/15 px-1 py-0.5 font-mono text-[11px]"
         >
           {part.slice(1, -1)}
         </code>
@@ -82,8 +82,8 @@ function Bubble({ message }: { message: Message }) {
       <div
         className={`chat-bubble max-w-[84%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-[13px] leading-snug ${
           mine
-            ? "rounded-br-md border border-white/20 bg-gradient-to-br from-xmas-red/85 to-xmas-red-dark/85 text-white"
-            : "rounded-bl-md border border-white/15 bg-white/[0.08] text-white/90 backdrop-blur"
+            ? "rounded-br-md border border-white/25 bg-xmas-red text-white"
+            : "rounded-bl-md border border-white/15 bg-[#16304f] text-white"
         }`}
       >
         {message.content.split("\n").map((line, i) => (
@@ -201,9 +201,9 @@ export default function SupportChat() {
         <div
           role="dialog"
           aria-label="Bangus Bot support chat"
-          className="card-xmas fixed bottom-24 right-3 z-50 flex h-[min(78vh,560px)] w-[calc(100vw-1.5rem)] max-w-sm flex-col rounded-3xl p-0 sm:bottom-28 sm:right-5"
+          className="fixed bottom-24 right-3 z-50 flex h-[min(78vh,560px)] w-[calc(100vw-1.5rem)] max-w-sm flex-col overflow-hidden rounded-3xl border-2 border-white/25 bg-[#0b1a33] shadow-[0_24px_70px_-20px_rgba(0,0,0,0.9)] sm:bottom-28 sm:right-5"
         >
-          <div className="relative flex items-center gap-2 border-b border-white/10 bg-white/[0.06] px-3 py-2.5">
+          <div className="relative flex shrink-0 items-center gap-2 border-b border-white/15 bg-[#123659] px-3 py-2.5">
             <span className="grid h-9 w-9 place-items-center overflow-hidden rounded-full border border-white/25 bg-[#0b1a33]">
               <FishLogo size={24} />
             </span>
@@ -211,7 +211,7 @@ export default function SupportChat() {
               <p className="font-display text-sm font-extrabold leading-tight text-white">
                 Bangus Bot
               </p>
-              <p className="flex items-center gap-1 text-[10px] font-bold text-xmas-green-light">
+              <p className="flex items-center gap-1 text-[10px] font-bold text-[#9CF5D2]">
                 <span className="h-1.5 w-1.5 animate-twinkle rounded-full bg-xmas-green" />
                 Online · knows all site prices
               </p>
@@ -235,7 +235,7 @@ export default function SupportChat() {
             ))}
 
             {typing && (
-              <div className="flex items-center gap-1.5 pl-9 text-white/50">
+              <div className="flex items-center gap-1.5 pl-9 text-white/70">
                 <span className="h-2 w-2 animate-bobble rounded-full bg-xmas-green" />
                 <span
                   className="h-2 w-2 animate-bobble rounded-full bg-xmas-green"
@@ -255,7 +255,7 @@ export default function SupportChat() {
                     key={q}
                     type="button"
                     onClick={() => send(q)}
-                    className="flex items-center gap-1 rounded-full border border-xmas-blue/35 bg-xmas-blue/15 px-2.5 py-1 text-[11px] font-extrabold text-xmas-blue-light hover:bg-xmas-blue/25"
+                    className="flex items-center gap-1 rounded-full border border-xmas-blue/50 bg-xmas-blue/25 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-xmas-blue/40"
                   >
                     <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
                     {q}
@@ -270,14 +270,14 @@ export default function SupportChat() {
               e.preventDefault();
               send(input);
             }}
-            className="flex items-center gap-1.5 border-t border-white/10 bg-white/[0.04] px-2 py-2"
+            className="flex shrink-0 items-center gap-1.5 border-t border-white/15 bg-[#0e2745] px-2 py-2"
           >
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Ask about prices, ranks, payment…"
               aria-label="Your question"
-              className="min-w-0 flex-1 rounded-xl border border-white/15 bg-white/[0.07] px-3 py-2 text-sm font-semibold text-white outline-none placeholder:text-white/35 focus:border-xmas-green/60"
+              className="min-w-0 flex-1 rounded-xl border border-white/25 bg-[#071426] px-3 py-2 text-sm font-semibold text-white outline-none placeholder:text-white/60 focus:border-xmas-green"
             />
             <button
               type="submit"

@@ -24,7 +24,7 @@ export default function Footer() {
           {SITE.fullName}
         </p>
         <p className="mt-0.5 text-xs font-bold text-white/45">
-          {SITE.services.join(" · ")}
+          {SITE.services.map((service) => service.label).join(" · ")}
         </p>
 
         <div className="mt-3 flex flex-wrap items-center justify-center gap-2">

@@ -1,19 +1,33 @@
 import type { Metadata, Viewport } from "next";
+import { SITE } from "@/lib/site";
 import "./globals.css";
+
+// Title is built from lib/site.ts so the DTI-approved business name stays in
+// sync everywhere (browser tab, Google results, TikTok/LinkIn/bio previews).
+const DESCRIPTION = `100% Legit and DTI-registered MLBB pilot service by ${SITE.registeredBusinessName}. Price per star from Epic to Mythical Immortal, Hero Spam add-on, GCash & QR Ph payment, fast and secured.`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(
     process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000",
   ),
-  title: "Dakilang Bangus Gaming Hub",
-  description:
-    "100% Legit and DTI-registered MLBB pilot service. Price per star from Epic to Mythical Immortal, Hero Spam add-on, GCash & QR Ph payment, fast and secured.",
+  title: {
+    default: SITE.pageTitle,
+    template: `%s · ${SITE.pageTitle}`,
+  },
+  description: DESCRIPTION,
   icons: { icon: "/images/Dakilang Bangus Avatar.png" },
   openGraph: {
-    title: "Dakilang Bangus Gaming Hub",
-    description:
-      "Pilot Service · Tournament Rental · Lobby · Top-up Diamond. Fast, legit and secured — DTI registered.",
+    title: SITE.pageTitle,
+    description: DESCRIPTION,
+    siteName: SITE.fullName,
     images: ["/images/Dakilang Bangus Avatar.png"],
+  },
+  other: {
+    // Machine-readable provenance for reviewers (PayMongo, banks) and buyers.
+    "business:registered-name": SITE.registeredBusinessName,
+    "business:registry": "DTI Business Name Registration",
+    "business:validity": SITE.validity,
+    "business:territorial-scope": SITE.territorialScope,
   },
 };
 

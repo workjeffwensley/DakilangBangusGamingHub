@@ -6,27 +6,39 @@
  *  - Checkout Sessions: POST https://api.paymongo.com/v1/checkout_sessions
  *    payment_method_types accepts "gcash" and "qrph".
  *  - Payment Intents:   POST https://api.paymongo.com/v1/payment_intents
- *    payment_method_allowed: ["qrph"], then attach a qrph payment method and
- *    the returned next_action.code.image_url is the QR to show the customer.
+ *    payment_method_allowed: ["qrph"], then attach a qrph payment method (the
+ *    billing email is REQUIRED) and the returned next_action.code.image_url is
+ *    the QR to show the customer.
  *
  * Set PAYMONGO_SECRET_KEY (sk_test_… / sk_live_…) and NEXT_PUBLIC_BASE_URL.
  * Without a key the routes run in DEMO mode so the site is fully clickable.
  */
 
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { PAYMENTS } from "./site";
 
 const API = "https://api.paymongo.com/v1";
 
-export const isDemoMode = () => !process.env.PAYMONGO_SECRET_KEY;
+/**
+ * `.env` files are pasted into by hand, often with a stray leading space
+ * (`PAYMONGO_SECRET_KEY= sk_test_…`). An untrimmed key becomes a malformed
+ * Basic auth header and PayMongo answers 401 on every request.
+ */
+function secretKey(): string {
+  return (process.env.PAYMONGO_SECRET_KEY ?? "").trim();
+}
+
+export const isDemoMode = () => !secretKey();
 
 function authHeader() {
-  const secret = process.env.PAYMONGO_SECRET_KEY;
+  const secret = secretKey();
   if (!secret) throw new Error("PAYMONGO_SECRET_KEY is not configured");
   return `Basic ${Buffer.from(`${secret}:`).toString("base64")}`;
 }
 
 export function baseUrl(): string {
-  if (process.env.NEXT_PUBLIC_BASE_URL) return process.env.NEXT_PUBLIC_BASE_URL;
+  const configured = (process.env.NEXT_PUBLIC_BASE_URL ?? "").trim().replace(/\/+$/, "");
+  if (configured) return configured;
   if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
   return "http://localhost:3000";
 }
@@ -165,13 +177,19 @@ export async function createQrPhIntent(params: {
     },
   });
 
+  // PayMongo rejects a qrph payment method without billing.email, so every
+  // request carries a per-order placeholder. TODO: swap for the customer's real
+  // email once the checkout form collects one.
   const method = await paymongo<{ id: string }>("/payment_methods", {
     method: "POST",
     body: {
       data: {
         attributes: {
           type: "qrph",
-          billing: { name: "Dakilang Bangus Client" },
+          billing: {
+            name: "Dakilang Bangus Client",
+            email: `client+${params.reference.toLowerCase()}@dakilangbangus.com`,
+          },
         },
       },
     },
@@ -206,12 +224,28 @@ export async function retrievePaymentIntent(id: string) {
     .data;
 }
 
+/**
+ * A Checkout Session is "paid" when its status says so or when any of its
+ * payments has been paid. Checking both keeps a delayed status field from
+ * leaving a paying client stuck on "Waiting for payment".
+ */
+export function sessionIsPaid(session: {
+  attributes: Record<string, unknown>;
+}): boolean {
+  const attrs = session.attributes as {
+    status?: string;
+    payments?: { attributes?: { status?: string } }[];
+  };
+  if (attrs.status === "paid") return true;
+  return Boolean(attrs.payments?.some((p) => p.attributes?.status === "paid"));
+}
+
 /** Constant-time-ish comparison for the PayMongo signature verification. */
 export function verifyWebhookSignature(
   rawBody: string,
   signatureHeader: string | null,
 ): "valid" | "invalid" | "skipped" {
-  const secret = process.env.PAYMONGO_WEBHOOK_SECRET;
+  const secret = (process.env.PAYMONGO_WEBHOOK_SECRET ?? "").trim();
   if (!secret) return "skipped";
   if (!signatureHeader) return "invalid";
 

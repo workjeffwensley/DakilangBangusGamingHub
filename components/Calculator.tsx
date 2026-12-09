@@ -10,7 +10,6 @@ import {
   ChevronDown,
   Check,
   CircleAlert,
-  Copy,
   Eye,
   EyeOff,
   Flag,
@@ -52,6 +51,7 @@ type PaymentResponse = {
   total: number;
   checkoutUrl?: string;
   qrImage?: string | null;
+  qrAmount?: number;
   error?: string;
 };
 
@@ -79,7 +79,6 @@ export default function Calculator() {
   const [busy, setBusy] = useState<"" | "gcash" | "qrph">("");
   const [payment, setPayment] = useState<PaymentResponse | null>(null);
   const [error, setError] = useState("");
-  const [copied, setCopied] = useState(false);
 
   const quote = useMemo(
     () =>
@@ -134,12 +133,15 @@ export default function Calculator() {
       const data = result.data;
       setPayment(data);
 
+      // GCash hands off to the PayMongo hosted checkout. QR Ph stays in the
+      // modal: the code is generated for this order and already carries its
+      // exact total, so the client cannot pay a different amount.
+      if (data.mode === "live" && data.checkoutUrl) {
+        window.location.href = data.checkoutUrl;
+        return;
+      }
+
       if (method === "gcash") {
-        // Live mode hands off to the PayMongo hosted checkout.
-        if (data.mode === "live" && data.checkoutUrl) {
-          window.location.href = data.checkoutUrl;
-          return;
-        }
         window.location.href = `/checkout/${data.reference}`;
         return;
       }
@@ -155,17 +157,6 @@ export default function Calculator() {
       );
     } finally {
       setBusy("");
-    }
-  }
-
-  async function copyReference() {
-    if (!payment) return;
-    try {
-      await navigator.clipboard.writeText(payment.reference);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    } catch {
-      setCopied(false);
     }
   }
 
@@ -588,7 +579,7 @@ export default function Calculator() {
             <div
               role="dialog"
               aria-modal="true"
-              aria-label="Scan with GCash to pay"
+              aria-label="Scan with your bank or e-wallet app to pay"
               className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/75 p-3 py-6 backdrop-blur-md sm:items-center"
               onClick={() => setStep("result")}
             >
@@ -600,10 +591,12 @@ export default function Calculator() {
                   <div>
                     <p className="flex items-center gap-1.5 font-display text-lg font-extrabold text-white">
                       <QrCode className="h-5 w-5 text-xmas-blue-light" aria-hidden="true" />
-                      Scan with GCash to pay
+                      {payment.mode === "live" ? "Scan with your bank app" : "Scan with GCash"}
                     </p>
                     <p className="text-xs font-semibold text-white/50">
-                      Confirm the name and number below before paying.
+                      {payment.mode === "live"
+                        ? "QR Ph is accepted by GCash, Maya, bank apps and more."
+                        : "QR Ph merchant code — confirm the name and number before paying."}
                     </p>
                   </div>
                   <button
@@ -620,7 +613,7 @@ export default function Calculator() {
                   {payment.qrImage ? (
                     <Image
                       src={payment.qrImage}
-                      alt="GCash / QR Ph payment code"
+                      alt="QR Ph payment code"
                       width={720}
                       height={720}
                       quality={100}
@@ -634,80 +627,70 @@ export default function Calculator() {
                   )}
                 </div>
 
-                {/* Who the money goes to — proves the QR is the real merchant */}
+                {/* Merchant name shown so the payer can verify the code under the new DTI name. */}
                 <div className="mt-2 rounded-xl border border-white/20 bg-white/[0.07] px-3 py-2">
                   <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-white/40">
-                    Account Name
+                    Merchant
                   </p>
                   <p className="font-display text-sm font-extrabold leading-tight text-white">
-                    {GCASH.accountName}
+                    {SITE.registeredBusinessName}
                   </p>
+                  <span className="mt-1 inline-flex w-fit items-center gap-0.5 rounded-full border border-xmas-green/35 bg-xmas-green/15 px-1.5 py-px text-[8px] font-extrabold uppercase tracking-wider text-xmas-green-light">
+                    <ShieldCheck className="h-2.5 w-2.5" aria-hidden="true" />
+                    DTI Registered
+                  </span>
                   <p className="mt-1 text-[9px] font-extrabold uppercase tracking-[0.16em] text-white/40">
-                    GCash Number
+                    Owner
                   </p>
-                  <p className="flex items-center gap-1.5 font-display text-sm font-extrabold tracking-wide text-xmas-green-light">
-                    {GCASH.accountNumber}
-                    <span className="inline-flex items-center gap-0.5 rounded-full border border-xmas-green/35 bg-xmas-green/15 px-1.5 py-px text-[8px] font-extrabold uppercase tracking-wider text-xmas-green-light">
-                      <ShieldCheck className="h-2.5 w-2.5" aria-hidden="true" />
-                      Verified
-                    </span>
-                  </p>
+                  <p className="text-xs font-bold text-white/85">{GCASH.accountName}</p>
                 </div>
 
                 <ol className="mt-2 space-y-0.5 rounded-xl border border-white/10 bg-white/[0.05] px-2.5 py-1.5 text-left text-[10px] font-semibold leading-snug text-white/50">
-                  <li>1. Open GCash → <span className="text-white/80">Scan QR</span>.</li>
-                  <li>2. If the amount is blank or wrong, type it yourself.</li>
-                  <li>3. Send the receipt + Order ID on TikTok.</li>
+                  <li>1. Open GCash / your bank app → <span className="text-white/80">Scan QR</span>.</li>
+                  <li>
+                    {payment.mode === "live"
+                      ? "2. The amount is already filled in — just confirm it."
+                      : "2. Type the amount shown below to pay it."}
+                  </li>
+                  <li>3. Send the receipt on TikTok after paying.</li>
                 </ol>
 
                 <div className="mt-2.5 rounded-xl border border-white/20 bg-gradient-to-r from-xmas-red/85 to-xmas-red-dark/85 px-3 py-1.5 text-white">
                   <p className="text-[9px] font-extrabold uppercase tracking-widest text-white/75">
-                    Total to pay
+                    {payment.mode === "live" ? "Amount encoded in the QR" : "Total to pay"}
                   </p>
                   <p className="font-display text-xl font-extrabold">
                     {formatPeso(payment.total)}
                   </p>
                 </div>
 
-                {/* The QR carries a fixed amount, so the customer must check it */}
+                {/* Live: the code is generated for this order and already carries
+                    this exact amount. Demo: the static merchant code needs it typed. */}
                 <p className="mt-1.5 flex items-start gap-1.5 rounded-lg border border-xmas-gold/35 bg-xmas-gold/10 px-2.5 py-1.5 text-left text-[10px] font-semibold leading-snug text-xmas-gold">
                   <TriangleAlert className="mt-px h-3 w-3 shrink-0" aria-hidden="true" />
                   <span>
-                    Your GCash app may show a different amount. Send exactly
-                    <strong className="text-white"> {formatPeso(payment.total)}</strong>,
-                    otherwise your order will not be processed.
+                    {payment.mode === "live" ? (
+                      <>
+                        This QR is locked to
+                        <strong className="text-white"> {formatPeso(payment.qrAmount ?? payment.total)}</strong>
+                        {" "}— scan it and the amount is already filled in.
+                      </>
+                    ) : (
+                      <>
+                        This is the merchant QR, so type
+                        <strong className="text-white"> {formatPeso(payment.total)}</strong>
+                        {" "}in your GCash app to pay it.
+                      </>
+                    )}
                   </span>
                 </p>
-
-                <div className="glass mt-2 flex items-center justify-between gap-2 px-2.5 py-1.5">
-                  <div className="text-left">
-                    <p className="text-[10px] font-extrabold uppercase tracking-widest text-white/40">
-                      Order ID
-                    </p>
-                    <p className="font-mono text-sm font-extrabold text-xmas-green-light">
-                      {payment.reference}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={copyReference}
-                    className="flex items-center gap-1 rounded-lg border border-xmas-green/40 bg-xmas-green/20 px-2.5 py-1.5 text-xs font-extrabold text-xmas-green-light"
-                  >
-                    {copied ? (
-                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                    ) : (
-                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                    )}
-                    {copied ? "Copied!" : "Copy"}
-                  </button>
-                </div>
 
                 <a
                   href={`/checkout/${payment.reference}`}
                   className="btn-primary mt-2 py-2 text-sm"
                 >
                   <Check className="h-4 w-4" aria-hidden="true" />
-                  I&apos;ve paid — show my Order ID
+                  I&apos;ve paid — view my order
                 </a>
               </div>
             </div>

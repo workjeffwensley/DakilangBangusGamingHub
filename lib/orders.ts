@@ -122,6 +122,17 @@ export function getOrderById(id: string): Order | undefined {
   return readAll().orders.find((order) => order.id === id);
 }
 
+/**
+ * QR Ph dynamic codes are paid through a Payment Intent whose id is stored as
+ * `paymongoLinkId` (the webhook's qrph_settled event carries no reference).
+ */
+export function findByPaymongoLinkId(intentId: string): Order | undefined {
+  return (
+    readAll().orders.find((order) => order.paymongoLinkId === intentId) ??
+    [...memory.values()].find((order) => order.paymongoLinkId === intentId)
+  );
+}
+
 export function updateOrder(
   reference: string,
   patch: Partial<Order>,

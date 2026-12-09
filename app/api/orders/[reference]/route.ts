@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { getOrderByReference, publicOrder, updateOrder } from "@/lib/orders";
-import { isDemoMode, retrieveCheckoutSession, retrievePaymentIntent } from "@/lib/paymongo";
+import {
+  isDemoMode,
+  retrieveCheckoutSession,
+  retrievePaymentIntent,
+  sessionIsPaid,
+} from "@/lib/paymongo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,11 +42,7 @@ export async function GET(
     try {
       if (current.paymongoCheckoutId) {
         const session = await retrieveCheckoutSession(current.paymongoCheckoutId);
-        const attrs = session.attributes as {
-          payments?: { attributes?: { status?: string } }[];
-        };
-        const paid = attrs.payments?.some((p) => p.attributes?.status === "paid");
-        if (paid) {
+        if (sessionIsPaid(session)) {
           current =
             updateOrder(reference, {
               status: "paid",

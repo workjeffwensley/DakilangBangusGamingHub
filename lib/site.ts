@@ -4,11 +4,12 @@
  */
 
 /**
- * Payment feature flags. Flip gcash to true once your PayMongo GCash
- * checkout is live — the button, copy and guard all follow it.
+ * Payment feature flags. Both methods go through the same PayMongo Checkout
+ * Session, so this is a kill switch: flip one to false to hide it instantly.
+ * Shared with the API (app/api/checkout) so the UI and the server can't drift.
  */
 export const PAYMENTS = {
-  gcash: false,
+  gcash: true,
   qrph: true,
 };
 
@@ -28,6 +29,12 @@ export const SITE = {
   tiktokHandle: "@dakilangbangus",
   tiktokUrl: "https://www.tiktok.com/@dakilangbangus",
   registeredBusinessName: "Wensley Gaming Hub",
+  /**
+   * Shown in the page title / social cards. Kept in sync with
+   * registeredBusinessName, and only claimed once the DTI certificate is
+   * issued — it is (December 19, 2025).
+   */
+  pageTitle: "Dakilang Bangus Gaming Hub by Wensley Gaming Hub — DTI Approved",
   territorialScope:
     "Barangay VI Poblacion, City of Silay, Negros Occidental — Region VI (Western Visayas)",
   validity: "December 19, 2025 – December 19, 2030",
