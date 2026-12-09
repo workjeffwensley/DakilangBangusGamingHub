@@ -38,9 +38,20 @@ function authHeader() {
 
 export function baseUrl(): string {
   const configured = (process.env.NEXT_PUBLIC_BASE_URL ?? "").trim().replace(/\/+$/, "");
-  if (configured) return configured;
+
+  // A production deploy that inherited `http://localhost:3000` from the local
+  // .env sends the customer back to their own machine after paying — the
+  // browser shows a connection error / 404 and the order looks lost. Never
+  // let a localhost base URL out of a deployed environment.
+  const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:\d+)?$/i.test(configured);
+  const deployed = Boolean(process.env.VERCEL_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL);
+
+  if (configured && !(isLocal && deployed)) return configured;
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  }
   if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
-  return "http://localhost:3000";
+  return configured || "http://localhost:3000";
 }
 
 type PayMongoResponse<T> = { data: T };
