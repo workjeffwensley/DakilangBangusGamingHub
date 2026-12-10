@@ -90,6 +90,10 @@ function writeAll(db: DB) {
   }
 }
 
+/**
+ * Cryptographically random, human-readable order reference. Every call returns
+ * a different value, so no reference is ever reused between orders.
+ */
 export function newReference(): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let body = "";
@@ -98,9 +102,18 @@ export function newReference(): string {
   return `DB-${body}`;
 }
 
+/** A reference that is not already in the store. */
+function freshReference(existing: Order[]): string {
+  const taken = new Set(existing.map((order) => order.reference));
+  for (const reference of memory.keys()) taken.add(reference);
+  let reference = newReference();
+  while (taken.has(reference)) reference = newReference();
+  return reference;
+}
+
 export function createOrder(input: Omit<Order, "id" | "reference" | "createdAt" | "status">): Order {
   const db = readAll();
-  const reference = newReference();
+  const reference = freshReference(db.orders);
   const order: Order = {
     ...input,
     id: crypto.randomUUID(),

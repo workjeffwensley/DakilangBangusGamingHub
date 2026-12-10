@@ -42,7 +42,7 @@ import TikTokAvatar from "./TikTokAvatar";
 import Reveal from "./Reveal";
 
 type Identity = "hide" | "show";
-type Step = "result" | "qr";
+type Step = "result" | "qr" | "receipt";
 
 type PaymentResponse = {
   mode: "demo" | "live";
@@ -142,7 +142,8 @@ export default function Calculator() {
       }
 
       if (method === "gcash") {
-        window.location.href = `/checkout/${data.reference}`;
+        // No order lookup: show the receipt from the data we just received.
+        setStep("receipt");
         return;
       }
 
@@ -571,6 +572,70 @@ export default function Calculator() {
     </div>
   </Reveal>
 
+          {/* Receipt — portalled, and rendered from the checkout response so
+              there is no order lookup that can leave the customer stuck. */}
+          {step === "receipt" && payment && typeof document !== "undefined" &&
+            createPortal(
+              (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Order receipt"
+              className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-3 backdrop-blur-md"
+              onClick={() => setStep("result")}
+            >
+              <div
+                className="card-xmas mx-auto w-full max-w-[340px] rounded-3xl p-4 text-center"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <p className="flex items-center justify-center gap-1.5 font-display text-lg font-extrabold text-white">
+                  <Check className="h-5 w-5 text-xmas-green-light" aria-hidden="true" />
+                  Order created
+                </p>
+                <p className="mt-1 text-xs font-semibold text-white/60">
+                  Keep this Order ID — send it to us on TikTok and we will start
+                  the pilot.
+                </p>
+
+                <div className="mt-3 rounded-2xl border border-white/15 bg-white/[0.07] px-3 py-2.5 text-left">
+                  <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-white/40">
+                    Order ID
+                  </p>
+                  <p className="truncate font-mono text-xl font-extrabold tracking-wider text-xmas-gold">
+                    {payment.reference}
+                  </p>
+                </div>
+
+                <div className="mt-2 rounded-xl bg-xmas-red px-3 py-2 text-white">
+                  <p className="text-[10px] font-extrabold uppercase tracking-widest text-white/80">
+                    Total
+                  </p>
+                  <p className="font-display text-2xl font-extrabold">
+                    {formatPeso(payment.total)}
+                  </p>
+                </div>
+
+                <a
+                  href={SITE.tiktokUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-primary mt-3 w-full py-2 text-sm"
+                >
+                  Message {SITE.tiktokHandle}
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setStep("result")}
+                  className="mt-2 text-xs font-bold text-white/50 underline"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+              ),
+              document.body,
+            )}
+
           {/* QR modal — portalled to <body> so no backdrop-filter ancestor
               can trap the fixed overlay */}
           {step === "qr" && payment && typeof document !== "undefined" &&
@@ -686,7 +751,7 @@ export default function Calculator() {
                 </p>
 
                 <a
-                  href={`/checkout/${payment.reference}`}
+                  href={SITE.tiktokUrl}
                   className="btn-primary mt-2 py-2 text-sm"
                 >
                   <Check className="h-4 w-4" aria-hidden="true" />
