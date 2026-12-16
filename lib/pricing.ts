@@ -44,6 +44,79 @@ export const PRICE_TABLE: PriceTable = {
   immortal: 5000,
 };
 
+/**
+ * Early Season prices (centavos): Epic→Legend ₱30, Legend→Mythic ₱40,
+ * Mythic→Glory ₱50, Glory→Immortal ₱60. Mythical Honor sits between Mythic
+ * and Glory, so it shares the ₱50 band; every tier above Mythic is ₱60.
+ */
+export const EARLY_SEASON_PRICE_TABLE: PriceTable = {
+  epic: 3000,
+  legend: 4000,
+  mythic: 5000,
+  honor: 5000,
+  glory: 6000,
+  immortal: 6000,
+};
+
+export type SeasonKey = "early" | "regular";
+
+export const SEASONS: { key: SeasonKey; name: string; table: PriceTable }[] = [
+  { key: "early", name: "Early Season", table: EARLY_SEASON_PRICE_TABLE },
+  { key: "regular", name: "Regular Season", table: PRICE_TABLE },
+];
+
+export const SEASON_BY_KEY: Record<SeasonKey, (typeof SEASONS)[number]> = {
+  early: SEASONS[0],
+  regular: SEASONS[1],
+};
+
+export function isSeasonKey(value: unknown): value is SeasonKey {
+  return value === "early" || value === "regular";
+}
+
+export function priceTableFor(season: SeasonKey): PriceTable {
+  return season === "early" ? EARLY_SEASON_PRICE_TABLE : PRICE_TABLE;
+}
+
+/**
+ * Season window: Early Season is open for exactly 20 days, then the Regular
+ * Season takes over and Early Season is disabled.
+ *
+ * EARLY_SEASON_START is an ISO timestamp (e.g. 2026-12-20T00:00:00+08:00).
+ * When it is not set, Early Season is treated as closed and Regular Season
+ * is the one shown.
+ */
+export const EARLY_SEASON_DAYS = 20;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function earlySeasonStart(): Date | null {
+  const raw = (process.env.NEXT_PUBLIC_EARLY_SEASON_START ?? "").trim();
+  if (!raw) return null;
+  const date = new Date(raw);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+export function earlySeasonEnd(): Date | null {
+  const start = earlySeasonStart();
+  if (!start) return null;
+  return new Date(start.getTime() + EARLY_SEASON_DAYS * DAY_MS);
+}
+
+/** The season that is open right now. */
+export function activeSeason(now: Date = new Date()): SeasonKey {
+  const start = earlySeasonStart();
+  const end = earlySeasonEnd();
+  if (!start || !end) return "regular";
+  return now.getTime() >= start.getTime() && now.getTime() < end.getTime()
+    ? "early"
+    : "regular";
+}
+
+export function seasonIsOpen(season: SeasonKey, now: Date = new Date()): boolean {
+  return activeSeason(now) === season;
+}
+
 /** Hero-spam add-on: ₱10.00 per star. */
 export const HERO_SPAM_PER_STAR = 1000;
 
@@ -229,6 +302,8 @@ export type QuoteInput = {
   targetStars: number;
   heroSpam?: boolean;
   heroName?: string;
+  /** Defaults to whichever season is open right now. */
+  season?: SeasonKey;
 };
 
 export type Quote = {
@@ -236,6 +311,8 @@ export type Quote = {
   error?: string;
   currentRank: RankKey;
   desiredRank: RankKey;
+  season: SeasonKey;
+  seasonName: string;
   currentLabel: string;
   desiredLabel: string;
   starsToGain: number;
@@ -250,6 +327,8 @@ export function calculateQuote(input: QuoteInput): Quote {
   const desiredRank = resolveRank(input.desiredRank, input.targetStars);
   const from = counterOf(currentRank, clampStars(input.currentStars));
   const to = counterOf(desiredRank, clampStars(input.targetStars));
+  const season: SeasonKey = input.season ?? activeSeason();
+  const priceTable = priceTableFor(season);
 
   const heroName = (input.heroName ?? "").trim();
   const heroApplied = Boolean(input.heroSpam && heroName.length > 0);
@@ -258,6 +337,8 @@ export function calculateQuote(input: QuoteInput): Quote {
     ok: true,
     currentRank,
     desiredRank,
+    season,
+    seasonName: SEASON_BY_KEY[season].name,
     currentLabel: RANK_BY_KEY[currentRank].name,
     desiredLabel: RANK_BY_KEY[desiredRank].name,
     starsToGain: 0,
@@ -305,8 +386,8 @@ export function calculateQuote(input: QuoteInput): Quote {
       rank: key,
       name: RANK_BY_KEY[key].name,
       stars,
-      pricePerStar: PRICE_TABLE[key],
-      total: stars * PRICE_TABLE[key],
+      pricePerStar: priceTable[key],
+      total: stars * priceTable[key],
     });
   }
 
@@ -322,8 +403,8 @@ export function calculateQuote(input: QuoteInput): Quote {
         rank: desiredRank,
         name: RANK_BY_KEY[desiredRank].name,
         stars: 1,
-        pricePerStar: PRICE_TABLE[desiredRank],
-        total: PRICE_TABLE[desiredRank],
+        pricePerStar: priceTable[desiredRank],
+        total: priceTable[desiredRank],
       });
     }
   }

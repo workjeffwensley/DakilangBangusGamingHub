@@ -9,8 +9,10 @@
  * Shared with the API (app/api/checkout) so the UI and the server can't drift.
  */
 export const PAYMENTS = {
+  /** GCash direct QR flow (Pay Now) — shown first. */
   gcash: true,
-  qrph: true,
+  /** PayMongo QR Ph checkout — disabled for now. */
+  qrph: false,
 };
 
 /**

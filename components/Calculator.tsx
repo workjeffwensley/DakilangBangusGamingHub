@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowRight,
@@ -25,27 +25,34 @@ import {
   X,
 } from "lucide-react";
 import {
+  activeSeason,
   calculateQuote,
+  EARLY_SEASON_DAYS,
+  earlySeasonEnd,
+  earlySeasonStart,
   formatPeso,
   HERO_SPAM_PER_STAR,
   isMythicFamily,
-  PRICE_TABLE,
+  priceTableFor,
   RANKS,
   RANK_BY_KEY,
   resolveRank,
+  SEASONS,
   type RankInfo,
   type RankKey,
 } from "@/lib/pricing";
+
+type SeasonKey = "early" | "regular";
 import { GCASH, PAYMENTS, SITE } from "@/lib/site";
 import { readJson } from "@/lib/http";
 import TikTokAvatar from "./TikTokAvatar";
 import Reveal from "./Reveal";
 
 type Identity = "hide" | "show";
-type Step = "result" | "qr" | "receipt";
+type Step = "result" | "gcash" | "qr" | "receipt";
 
 type PaymentResponse = {
-  mode: "demo" | "live";
+  mode: "live";
   reference: string;
   method: "gcash" | "qrph";
   total: number;
@@ -79,6 +86,27 @@ export default function Calculator() {
   const [busy, setBusy] = useState<"" | "gcash" | "qrph">("");
   const [payment, setPayment] = useState<PaymentResponse | null>(null);
   const [error, setError] = useState("");
+  const [gcashRef, setGcashRef] = useState("");
+
+  // The season is decided by the clock, not by the user: Early Season for 20
+  // days, then Regular Season. The toggle only reflects that.
+  const [season, setSeason] = useState<SeasonKey>(() => activeSeason());
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setNow(new Date());
+      setSeason(activeSeason());
+    }, 30_000);
+    return () => clearInterval(id);
+  }, []);
+
+  const earlyStart = earlySeasonStart();
+  const earlyEnd = earlySeasonEnd();
+  const earlyOpen = season === "early";
+  const seasonTable = useMemo(() => priceTableFor(season), [season]);
+  const earlyMsLeft = earlyEnd ? Math.max(0, earlyEnd.getTime() - now.getTime()) : 0;
+  const earlyDaysLeft = Math.ceil(earlyMsLeft / 86_400_000);
 
   const quote = useMemo(
     () =>
@@ -89,13 +117,34 @@ export default function Calculator() {
         targetStars: Number(targetStars || 0),
         heroSpam,
         heroName,
+        season,
       }),
-    [currentRank, currentStars, desiredRank, targetStars, heroSpam, heroName],
+    [currentRank, currentStars, desiredRank, targetStars, heroSpam, heroName, season],
   );
 
   const heroRequired = heroSpam && !heroName.trim();
   const identityMissing = identity === "show" && !tiktokUsername.trim().replace(/^@/, "");
   const canPay = quote.ok && !heroRequired && !identityMissing && !busy;
+
+  function newReference() {
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let body = "";
+    const bytes = new Uint8Array(6);
+    if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+      crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < 6; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    for (let i = 0; i < 6; i += 1) body += alphabet[bytes[i] % alphabet.length];
+    return `DB-${body}`;
+  }
+
+  function payNow() {
+    if (!canPay) return;
+    setError("");
+    setGcashRef(newReference());
+    setStep("gcash");
+  }
 
   const currentLabel = RANK_BY_KEY[resolveRank(currentRank, Number(currentStars || 0))];
   const desiredLabel = RANK_BY_KEY[resolveRank(desiredRank, Number(targetStars || 0))];
@@ -116,6 +165,7 @@ export default function Calculator() {
           targetStars: Number(targetStars || 0),
           heroSpam: heroSpam && Boolean(heroName.trim()),
           heroName: heroName.trim(),
+          season,
           method,
           identity,
           tiktokUsername: tiktokUsername.trim(),
@@ -173,6 +223,49 @@ export default function Calculator() {
             Set your current rank, pick where you want to reach, and the total
             updates live.
           </p>
+        </div>
+
+        {/* ---- Season switcher: only the open season can be selected ---- */}
+        <div className="mx-auto mb-3 max-w-2xl">
+          <div className="grid grid-cols-2 gap-2 rounded-2xl border border-white/15 bg-white/[0.06] p-1.5">
+            {SEASONS.map((item) => {
+              const open = item.key === season;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  disabled={!open}
+                  aria-pressed={open}
+                  title={open ? undefined : `${item.name} is not open right now`}
+                  className={`rounded-xl px-3 py-2.5 text-center transition ${open
+                      ? "bg-xmas-green text-white shadow-[0_3px_0_0_#0e4a28]"
+                      : "cursor-not-allowed border border-white/10 bg-white/5 text-white/35"
+                    }`}
+                >
+                  <span className="block font-display text-sm font-extrabold sm:text-base">
+                    {item.name}
+                  </span>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider">
+                    {open ? "Open now" : "Closed"}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {earlyOpen ? (
+            <p className="mt-2 text-center text-[11px] font-bold text-xmas-cream/70">
+              Early Season ends in
+              <strong className="text-xmas-gold">
+                {" "}{earlyDaysLeft} {earlyDaysLeft === 1 ? "day" : "days"}{" "}
+              </strong>
+              (Early Season runs {EARLY_SEASON_DAYS} days only). Regular Season opens after that.
+            </p>
+          ) : (
+            <p className="mt-2 text-center text-[11px] font-bold text-xmas-cream/70">
+              Early Season is closed — the Regular Season is open.
+            </p>
+          )}
         </div>
 
         <div className="card-xmas p-4 pt-7 sm:p-6 sm:pt-8">
@@ -386,9 +479,9 @@ export default function Calculator() {
       <p className="mt-2 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-white/35">
         <Info className="h-3 w-3" aria-hidden="true" />
         Rate: {RANK_BY_KEY[quote.currentRank].name}{" "}
-        {formatPeso(PRICE_TABLE[quote.currentRank])} →{" "}
+        {formatPeso(seasonTable[quote.currentRank])} →{" "}
         {RANK_BY_KEY[quote.desiredRank].name}{" "}
-        {formatPeso(PRICE_TABLE[quote.desiredRank])} per star
+        {formatPeso(seasonTable[quote.desiredRank])} per star
       </p>
     </div>
 
@@ -507,7 +600,7 @@ export default function Calculator() {
     <div className="mt-3 space-y-2">
       <button
         type="button"
-        onClick={() => PAYMENTS.gcash && pay("gcash")}
+        onClick={payNow}
         disabled={!PAYMENTS.gcash || !canPay}
         aria-disabled={!PAYMENTS.gcash || !canPay}
         title={
@@ -530,11 +623,7 @@ export default function Calculator() {
         >
           G
         </span>
-        {PAYMENTS.gcash
-          ? busy === "gcash"
-            ? "Opening GCash..."
-            : "Pay with GCash"
-          : "Pay with GCash (soon)"}
+        {PAYMENTS.gcash ? "Pay Now" : "Pay Now (soon)"}
         {PAYMENTS.gcash && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
         {!PAYMENTS.gcash && (
           <span className="rounded-full border border-white/15 bg-white/[0.06] px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-[0.14em] text-white/45">
@@ -545,20 +634,17 @@ export default function Calculator() {
 
       <button
         type="button"
-        onClick={() => pay("qrph")}
-        disabled={!canPay}
-        className="btn-secondary text-sm sm:text-base"
+        onClick={() => PAYMENTS.qrph && pay("qrph")}
+        disabled={!PAYMENTS.qrph || !canPay}
+        aria-disabled={!PAYMENTS.qrph || !canPay}
+        className="flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-2xl border border-white/12 bg-white/[0.04] px-5 py-3 font-display text-sm font-extrabold text-white/40 sm:text-base"
       >
         <QrCode className="h-4 w-4" aria-hidden="true" />
-        {busy === "qrph" ? "Preparing QR…" : "Pay with QR Code (QR Ph)"}
+        Pay with QR Code (QR Ph)
+        <span className="rounded-full border border-white/15 bg-white/[0.06] px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-[0.14em] text-white/45">
+          soon
+        </span>
       </button>
-
-      {!PAYMENTS.gcash && (
-        <p className="flex items-start gap-1.5 rounded-lg border border-xmas-blue/25 bg-xmas-blue/10 px-3 py-2 text-[11px] font-semibold leading-snug text-xmas-blue-light">
-          <Info className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>GCash checkout is coming soon. For now, pay with <strong className="text-white">QR Code (QR Ph)</strong> — it works with GCash too.</span>
-        </p>
-      )}
 
       {(error || heroRequired || identityMissing) && (
         <p className="flex items-center gap-1.5 rounded-lg border border-xmas-red/30 bg-xmas-red/10 px-3 py-2 text-xs font-bold text-xmas-red">
@@ -571,6 +657,102 @@ export default function Calculator() {
       )}
     </div>
   </Reveal>
+
+          {/* GCash direct QR modal: QR code + name + number, then "I have paid" -> TikTok */}
+          {step === "gcash" && typeof document !== "undefined" &&
+            createPortal(
+              (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Pay with GCash"
+              className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto overscroll-contain bg-black/75 p-3 py-6 backdrop-blur-md sm:items-center"
+              onClick={() => setStep("result")}
+            >
+              <div
+                className="mx-auto w-full max-w-[360px] rounded-3xl border-2 border-white/25 bg-[#0b1a33] p-4 text-center shadow-[0_24px_70px_-20px_rgba(0,0,0,0.9)]"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <p className="font-display text-lg font-extrabold text-white">
+                  Pay with GCash
+                </p>
+                <p className="mt-0.5 text-xs font-bold text-white/60">
+                  Scan this QR code in your GCash app.
+                </p>
+
+                <div className="mt-3 rounded-2xl bg-white p-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={GCASH.qrImage}
+                    alt="GCash payment QR code"
+                    className="mx-auto h-56 w-56 object-contain"
+                  />
+                </div>
+
+                <div className="mt-3 rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2 text-left">
+                  <p className="text-[9px] font-extrabold uppercase tracking-[0.16em] text-white/40">
+                    Account Name
+                  </p>
+                  <p className="font-display text-sm font-extrabold text-white">
+                    {GCASH.accountName}
+                  </p>
+                  <p className="mt-1 text-[9px] font-extrabold uppercase tracking-[0.16em] text-white/40">
+                    GCash Number
+                  </p>
+                  <p className="font-display text-sm font-extrabold tracking-wide text-xmas-green-light">
+                    {GCASH.accountNumber}
+                  </p>
+                </div>
+
+                <div className="mt-2 rounded-xl bg-xmas-red px-3 py-2 text-white">
+                  <p className="text-[10px] font-extrabold uppercase tracking-widest text-white/80">
+                    Amount to pay
+                  </p>
+                  <p className="font-display text-2xl font-extrabold">
+                    {formatPeso(quote.ok ? quote.estimatedTotal : 0)}
+                  </p>
+                </div>
+
+                <div className="mt-3 rounded-xl border border-dashed border-xmas-gold/40 bg-xmas-gold/10 px-3 py-2 text-left">
+                  <p className="font-display text-xs font-extrabold text-xmas-gold">
+                    ⚠️ Reminder
+                  </p>
+                  <p className="mt-0.5 text-[11px] font-semibold leading-snug text-white/75">
+                    Pay the exact amount, then
+                    <strong className="text-white"> take a screenshot of your GCash receipt</strong>
+                    and send it to
+                    <strong className="text-white"> {SITE.tiktokHandle}</strong>
+                    on TikTok so we can confirm your order.
+                  </p>
+                </div>
+
+                <p className="mt-2 text-[10px] font-bold text-white/45">
+                  Order ID:
+                  <span className="ml-1 font-mono text-[11px] font-extrabold text-white/80">
+                    {gcashRef}
+                  </span>
+                </p>
+
+                <a
+                  href={SITE.tiktokUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-primary mt-3 w-full py-2.5 text-sm"
+                >
+                  I have paid — send receipt on TikTok
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setStep("result")}
+                  className="mt-2 text-xs font-bold text-white/50 underline"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+              ),
+              document.body,
+            )}
 
           {/* Receipt — portalled, and rendered from the checkout response so
               there is no order lookup that can leave the customer stuck. */}
@@ -729,8 +911,8 @@ export default function Calculator() {
                   </p>
                 </div>
 
-                {/* Live: the code is generated for this order and already carries
-                    this exact amount. Demo: the static merchant code needs it typed. */}
+                {/* The code is generated for this order and already carries its
+                    exact amount, so the client cannot pay a different total. */}
                 <p className="mt-1.5 flex items-start gap-1.5 rounded-lg border border-xmas-gold/35 bg-xmas-gold/10 px-2.5 py-1.5 text-left text-[10px] font-semibold leading-snug text-xmas-gold">
                   <TriangleAlert className="mt-px h-3 w-3 shrink-0" aria-hidden="true" />
                   <span>

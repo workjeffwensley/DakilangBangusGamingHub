@@ -1,5 +1,12 @@
 import { NextResponse } from "next/server";
-import { calculateQuote, isRankKey, RANK_BY_KEY, type RankKey } from "@/lib/pricing";
+import {
+  activeSeason,
+  calculateQuote,
+  isRankKey,
+  isSeasonKey,
+  RANK_BY_KEY,
+  type RankKey,
+} from "@/lib/pricing";
 import { createOrder, updateOrder } from "@/lib/orders";
 import { PAYMENTS } from "@/lib/site";
 import {
@@ -17,10 +24,7 @@ import {
  * Used whenever PayMongo is not configured, and as a fallback if a live
  * intent comes back without an image.
  */
-const GCASH_QR_IMAGE = "/images/GCASHQRCODE-ONLY.png";
 
-/** Static QR Ph merchant code (In-Store QR Ph) — demo mode only. */
-const QRPH_STATIC_IMAGE = "/images/QRPH-DakilangBangusGamingHub.jpg";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,6 +36,7 @@ type Body = {
   targetStars?: unknown;
   heroSpam?: unknown;
   heroName?: unknown;
+  season?: unknown;
   method?: unknown;
   identity?: unknown;
   tiktokUsername?: unknown;
@@ -99,6 +104,16 @@ async function handleCheckout(request: Request) {
     );
   }
 
+  // The season is decided server-side: a client cannot ask for Early Season
+  // prices after the 20-day window has closed.
+  const season = activeSeason();
+  if (isSeasonKey(body.season) && body.season !== season) {
+    return NextResponse.json(
+      { error: `The ${body.season === "early" ? "Early" : "Regular"} Season is not open right now. Please refresh and try again.` },
+      { status: 409 },
+    );
+  }
+
   const quote = calculateQuote({
     currentRank: body.currentRank as RankKey,
     currentStars: Number(body.currentStars ?? 0),
@@ -106,6 +121,7 @@ async function handleCheckout(request: Request) {
     targetStars: Number(body.targetStars ?? 0),
     heroSpam: Boolean(body.heroSpam),
     heroName,
+    season,
   });
 
   if (!quote.ok) {
@@ -132,35 +148,23 @@ async function handleCheckout(request: Request) {
         : undefined,
   });
 
-  const description = `${RANK_BY_KEY[quote.currentRank].name} ${body.currentStars}★ → ${RANK_BY_KEY[quote.desiredRank].name} ${body.targetStars}★ · ${order.reference}`;
+  const description = `${quote.seasonName} · ${RANK_BY_KEY[quote.currentRank].name} ${body.currentStars}★ → ${RANK_BY_KEY[quote.desiredRank].name} ${body.targetStars}★ · ${order.reference}`;
 
-  // ---- DEMO MODE: no PayMongo key configured ------------------------------
+  // ---- NO KEY: refuse instead of faking a payment ------------------------
+  // The site never simulates a payment. If PayMongo is not configured, the
+  // customer is told to pay manually rather than being shown a fake success.
   if (isDemoMode()) {
-    if (method === "gcash") {
-      updateOrder(order.reference, { status: "pending" });
-      return NextResponse.json({
-        mode: "demo",
-        reference: order.reference,
-        method,
-        checkoutUrl: `${baseUrl()}/checkout/${order.reference}`,
-        total: order.total,
-      });
-    }
-
-    return NextResponse.json({
-      mode: "demo",
-      reference: order.reference,
-      method,
-      total: order.total,
-      qrImage: QRPH_STATIC_IMAGE,
-      qrExpiresInSeconds: 1800,
-    });
+    console.error("[checkout] PAYMONGO_SECRET_KEY is not configured.");
+    return NextResponse.json(
+      {
+        error:
+          "Online payments are not switched on yet. Message @dakilangbangus on TikTok and we will take your payment directly.",
+      },
+      { status: 503, headers: { "cache-control": "no-store" } },
+    );
   }
 
-  // A live key that isn't a PayMongo secret key (whitespace, quotes pasted into
-  // the dashboard, a public pk_ key) must not reach PayMongo: the 401 would
-  // surface as an opaque error at the customer's checkout button.
-  if (!isDemoMode() && !/^(sk|rk)_(test|live)_/.test((process.env.PAYMONGO_SECRET_KEY ?? "").trim())) {
+if (!isDemoMode() && !/^(sk|rk)_(test|live)_/.test((process.env.PAYMONGO_SECRET_KEY ?? "").trim())) {
     console.error(
       "[checkout] PAYMONGO_SECRET_KEY is set but does not look like an sk_live_/sk_test_ key.",
     );

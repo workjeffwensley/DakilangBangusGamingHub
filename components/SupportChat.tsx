@@ -101,14 +101,7 @@ export default function SupportChat() {
   const [messages, setMessages] = useState<Message[]>([WELCOME]);
   const [input, setInput] = useState("");
   const [typing, setTyping] = useState(false);
-  const [teaser, setTeaser] = useState(false);
-  const [launcherTouched, setLauncherTouched] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const t = setTimeout(() => setTeaser(true), 2600);
-    return () => clearTimeout(t);
-  }, []);
 
   useEffect(() => {
     if (!scrollRef.current) return;
@@ -123,7 +116,6 @@ export default function SupportChat() {
     setMessages(next);
     setInput("");
     setTyping(true);
-    setTeaser(false);
 
     try {
       const res = await fetch("/api/chat", {
@@ -160,25 +152,11 @@ export default function SupportChat() {
     <>
       {/* Launcher */}
       <div className="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-2 sm:bottom-5 sm:right-5">
-        {teaser && !open && !launcherTouched && (
-          <button
-            type="button"
-            onClick={() => {
-              setLauncherTouched(true);
-              setOpen(true);
-            }}
-            className="animate-bobble rounded-2xl rounded-br-sm border border-white/25 bg-[#0b1a33]/90 px-3 py-2 text-left text-xs font-extrabold text-white shadow-xl backdrop-blur"
-          >
-            Need assistance?
-          </button>
-        )}
 
         <button
           type="button"
           onClick={() => {
             setOpen((v) => !v);
-            setTeaser(false);
-            setLauncherTouched(true);
           }}
           aria-label={open ? "Close support chat" : "Open support chat"}
           aria-expanded={open}
